@@ -1,5 +1,7 @@
 import { createAgent } from "langchain";
 import { HumanMessage } from "@langchain/core/messages";
+import { StructuredOutputParser } from "@langchain/core/output_parsers";
+import { z } from "zod";
 
 import { geminiModel } from "../models/gemini.model";
 import { SYSTEM_PROMPT } from "../prompts/system.prompt";
@@ -13,11 +15,19 @@ type CodeReviewInput =
   | { code: string };
 
 type CodeReviewResult = {
-  // fullReview: string;
   summary: string;
   keyIssues: string[];
   verdict: "GOOD" | "NEEDS_IMPROVEMENT" | "RISKY";
 };
+
+const reviewResultSchema = z.object({
+  summary: z.string().describe("A concise summary of the review"),
+  keyIssues: z.array(z.string()).describe("List of key issues found"),
+  verdict: z.enum(["GOOD", "NEEDS_IMPROVEMENT", "RISKY"]).describe("Overall verdict"),
+});
+
+// Create a structured output parser
+const outputParser = StructuredOutputParser.fromZodSchema(reviewResultSchema);
 
 export const codeReviewAgent: any = createAgent({
   model: geminiModel,
@@ -40,9 +50,6 @@ export async function runCodeReview(
     messages,
   });
 
-  // console.log(JSON.stringify(response, null, 2), "response");
-
-  // Find the tool message with summarize_code_review result
   const toolMessage = response.messages.find(
     (msg: any) => msg.name === "summarize_code_review" && msg.content
   );
@@ -51,28 +58,10 @@ export async function runCodeReview(
     throw new Error("Review summary tool did not run");
   }
 
-  // Parse the JSON string returned by the tool
-  const toolResult = JSON.parse(toolMessage.content);
-
-  // Get the final AI message content (full review text)
-  const finalMessage = response.messages
-    .filter((msg: any) => msg.constructor.name === "AIMessage")
-    .pop();
-
-  let fullReview = "";
-  if (finalMessage && finalMessage.content) {
-    if (Array.isArray(finalMessage.content)) {
-      fullReview = finalMessage.content
-        .filter((c: any) => c.type === "text")
-        .map((c: any) => c.text)
-        .join("");
-    } else {
-      fullReview = finalMessage.content;
-    }
-  }
+  // Use LangChain's parser to automatically parse the JSON
+  const toolResult = await outputParser.parse(toolMessage.content);
 
   return {
-    // fullReview: fullReview || toolResult.summary,
     summary: toolResult.summary,
     keyIssues: toolResult.keyIssues,
     verdict: toolResult.verdict,
