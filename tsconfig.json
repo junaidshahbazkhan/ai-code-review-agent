@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",                   // Output JS version
+    "module": "CommonJS",                 // Node.js modules
+    "rootDir": "./src",                   // Source files
+    "outDir": "./dist",                   // Compiled JS output
+    "strict": true,                      // Disable strict mode to avoid deep type issues
+    "esModuleInterop": true,              // For imports like axios, pg, etc.
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "noImplicitAny": false,
+    "moduleResolution": "node"
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"]
+}
