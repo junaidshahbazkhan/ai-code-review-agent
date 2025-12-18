@@ -1,16 +1,24 @@
-import { tool } from "langchain"
-import * as z from "zod";
+import { tool } from "langchain";
+import { z } from "zod";
+import { JsonOutputParser, StringOutputParser } from "@langchain/core/output_parsers";
 import { geminiModel } from "../models/gemini.model";
 
 const summarizeReviewSchema = z.object({
   reviewText: z.string().min(50),
 });
 
+const summaryOutputSchema = z.object({
+  summary: z.string(),
+  keyIssues: z.array(z.string()),
+  verdict: z.enum(["GOOD", "NEEDS_IMPROVEMENT", "RISKY"]),
+});
+
+const jsonParser = new JsonOutputParser();
+const stringParser = new StringOutputParser();
+
 export const summarizeReviewTool = tool(
   async (input: any) => {
     const { reviewText } = input;
-
-    // Use Gemini to properly extract structured insights
     const response = await geminiModel.invoke([
       {
         role: "user",
@@ -38,33 +46,34 @@ Respond ONLY with valid JSON in this exact format:
       },
     ]);
 
-    const content = typeof response.content === "string"
-      ? response.content
-      : response.content.join("\n");
+    const content = await stringParser.invoke(response);
 
-    // Clean and parse JSON response
     const cleanedContent = content
       .replace(/```json\n?/g, "")
       .replace(/```\n?/g, "")
       .trim();
 
     try {
-      const result = JSON.parse(cleanedContent);
-      
-      return {
+      const result = await jsonParser.parse(cleanedContent);
+
+      const validated = summaryOutputSchema.parse({
         summary: result.summary || reviewText.slice(0, 300) + "...",
         keyIssues: result.keyIssues || [],
-        verdict: result.verdict || "",
-      };
+        verdict: result.verdict || "NEEDS_IMPROVEMENT",
+      });
+
+      return JSON.stringify(validated);
     } catch (error) {
       console.error("Failed to parse summary response:", error);
       
-      // Fallback to simple logic
-      return {
+      const fallback = summaryOutputSchema.parse({
+        fullReview: reviewText,
         summary: reviewText.slice(0, 300) + "...",
         keyIssues: [],
-        verdict: "",
-      };
+        verdict: "NEEDS_IMPROVEMENT",
+      });
+
+      return JSON.stringify(fallback);
     }
   },
   {

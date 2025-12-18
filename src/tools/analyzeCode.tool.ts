@@ -1,5 +1,6 @@
 import { tool } from "langchain";
-import * as z from "zod";
+import { z } from "zod";
+import { StringOutputParser } from "@langchain/core/output_parsers";
 import { geminiModel } from "../models/gemini.model";
 
 const analyzeCodeSchema = z.object({
@@ -7,6 +8,8 @@ const analyzeCodeSchema = z.object({
 });
 
 type AnalyzeCodeInput = z.infer<typeof analyzeCodeSchema>;
+
+const stringParser = new StringOutputParser();
 
 export const analyzeCodeTool = tool(
   async (input: AnalyzeCodeInput): Promise<string> => {
@@ -33,9 +36,13 @@ ${code}
       },
     ]);
 
-    return typeof response.content === "string"
-      ? response.content
-      : response.content.join("\n");
+    // ============ OLD MANUAL APPROACH (COMMENTED) ============
+    // return typeof response.content === "string"
+    //   ? response.content
+    //   : response.content.join("\n");
+
+    // ============ NEW LANGCHAIN PARSER APPROACH ============
+    return await stringParser.invoke(response);
   },
   {
     name: "analyze_code",
